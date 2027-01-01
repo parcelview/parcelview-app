@@ -52,6 +52,7 @@ There is **no Gradle**. Do not run `gradle`/`./gradlew` or add `build.gradle.kts
 - **Module names are directory basenames and must be unique** across the project. That's why feature modules are `<feature>-public` / `<feature>-impl` / `<feature>-wiring`, not `public` / `impl` / `wiring`.
 - Module dependencies use root-relative paths: `- //feature/parcels/parcels-public`. Mark a dependency `exported` only when its types appear in this module's public API.
 - Source layout: `src/` (common), `src@android/`, `src@ios/`, `src@wasmJs/`, `test/`. Compose resources go in `composeResources/` at the module root.
+- Inside a module, group files into sub-packages by concern; never leave them all in the module's root package. Directories match packages, and tests mirror the package of the code they test. E.g. `core-network`: `api/`, `auth/`, `client/`, `server/`, `di/` (the Koin module). One top-level type per file, apart from small private helpers.
 - iOS: `iosApp/module.xcodeproj` is required by the Toolchain (its `Build Kotlin` phase calls `kotlin tool xcode-integration`). Swift code lives in `iosApp/src/` and imports the `KotlinModules` framework.
 - IDE: Android Studio (2026.2+) or IntelliJ IDEA (EAP), with the Kotlin Toolchain plugin. Open the project via `project.yaml`. If the IDE tries a Gradle sync, delete the stale Gradle files in `.idea/` (`gradle.xml`, old `*.iml` / `modules.xml`) and reopen. Shared run configurations for `androidApp`, `iosApp`, `webApp` and `build all` live in `.run/`.
 
@@ -69,6 +70,7 @@ parcelview-app/
 ├── webApp/                         # wasm-js/app: main(), resources/index.html
 ├── composeApp/                     # kmp/lib: App() nav host, root Koin init (initKoin); depends on public + wiring only
 ├── core/
+│   ├── core-common/                # Result<T, E>, AppError, DataError
 │   └── core-ui/                    # ParcelViewTheme, design system components
 └── feature/
     ├── navigation/                 # app-wide navigation (see Navigation)
@@ -113,6 +115,10 @@ androidApp / iosApp / webApp → composeApp → feature/*/*-wiring → feature/*
 - `*-wiring` depends on its own `*-public` and `*-impl` only.
 - Because wiring is a separate module, anything it registers or renders (ViewModels, screens) must be `public` in impl. Keep everything else in impl `internal`.
 - No module may create a circular dependency. `core` modules have no knowledge of `feature` modules. `*-impl` modules depend on `core-ui`; `*-public` modules export `navigation-public` (via the template), so every feature sees `NavKey` and `Navigator`.
+
+### Errors (`core-common`)
+
+Expected failures are returned, never thrown: `Result<T, E : AppError>` (`Success` / `Failure`) with `map`, `mapError`, `flatMap`, `onSuccess`, `onFailure`. Network calls fail with `DataError.Network` (`Unreachable`, `Timeout`, `Serialization`, `Http(status, code)`, `Unknown`). `Http.code` is the backend's stable error `code` (e.g. `INVALID_CREDENTIALS`): features map it to their own `AppError` types. Never map on, or show, the server's `message`.
 
 ---
 
@@ -385,6 +391,7 @@ When comparing a `NavigatorReal` back stack, use `backStack.toList()`: on Kotlin
 | Code | Module |
 |---|---|
 | Theme, typography, colors | `core/core-ui` |
+| `Result`, `AppError`, `DataError` | `core/core-common` |
 | `Navigator`, `EntryProviderInstaller`, `navigationEntries()` (and the Nav3 runtime export) | `feature/navigation/navigation-public` |
 | `NavigatorReal` / `NavigatorFake` | `navigation-impl` / `navigation-testing` |
 | NavKeys, public entry contracts, shared domain models, repository interfaces | `feature/<name>/<name>-public` |
