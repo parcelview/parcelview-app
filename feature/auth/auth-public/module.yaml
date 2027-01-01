@@ -1,0 +1,12 @@
+# Auth contract: NavKeys, the session (SessionRepository / SessionState / User) and account
+# operations. Other features depend on this to know whether and who is signed in, never on how.
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/feature-public.module-template.yaml
+
+dependencies:
+  - //core/core-common: exported
+  - $libs.kotlinx.coroutines.core: exported

@@ -46,7 +46,7 @@ There is **no Gradle**. Do not run `gradle`/`./gradlew` or add `build.gradle.kts
 | `kmp-lib.module-template.yaml` | base for `kmp/lib` modules | `composeApp`, `core/*`, feature templates |
 | `compose.module-template.yaml` | Compose version + foundation/material3/ui | every module with UI |
 | `feature-public.module-template.yaml` | serialization + `navigation-public` (exported) | `feature/*/*-public` |
-| `feature-impl.module-template.yaml` | compose, `core-ui`, `koin-compose-viewmodel`, lifecycle-viewmodel, icons | `feature/*/*-impl` |
+| `feature-impl.module-template.yaml` | compose, compose resources, `core-ui`, `koin-compose-viewmodel`, lifecycle-viewmodel, icons | `feature/*/*-impl` |
 | `feature-wiring.module-template.yaml` | compose, `koin-core`, `koin-compose-viewmodel` | `feature/*/*-wiring` |
 
 - Templates cannot declare `product:`, so every `kmp/lib` module declares `platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]` itself.
@@ -56,6 +56,7 @@ There is **no Gradle**. Do not run `gradle`/`./gradlew` or add `build.gradle.kts
 - Source layout: `src/` (common), `src@android/`, `src@ios/`, `src@wasmJs/`, `test/`. Compose resources go in `composeResources/` at the module root.
 - Inside a module, group files into sub-packages by concern; never leave them all in the module's root package. Directories match packages, and tests mirror the package of the code they test. E.g. `core-network`: `api/`, `auth/`, `client/`, `server/`, `di/` (the Koin module). One top-level type per file, apart from small private helpers.
 - iOS: `iosApp/module.xcodeproj` is required by the Toolchain (its `Build Kotlin` phase calls `kotlin tool xcode-integration`). Swift code lives in `iosApp/src/` and imports the `KotlinModules` framework.
+- Strings shown to users are compose resources (`composeResources/values/strings.xml`, accessed as `Res.string.*` from `<module_name>.generated.resources`). ViewModels expose error types, never text; the screen maps them to strings.
 - IDE: Android Studio (2026.2+) or IntelliJ IDEA (EAP), with the Kotlin Toolchain plugin. Open the project via `project.yaml`. If the IDE tries a Gradle sync, delete the stale Gradle files in `.idea/` (`gradle.xml`, old `*.iml` / `modules.xml`) and reopen. Shared run configurations for `androidApp`, `iosApp`, `webApp` and `build all` live in `.run/`.
 
 ---
@@ -78,6 +79,7 @@ parcelview-app/
 │   ├── core-testing/               # core fakes (test-dependencies only)
 │   └── core-ui/                    # ParcelViewTheme, design system components
 └── feature/
+    ├── auth/                       # auth-public / -impl / -wiring / -testing (see Authentication)
     ├── navigation/                 # app-wide navigation (see Navigation)
     │   ├── navigation-public/      # Navigator, EntryProviderInstaller, navigationEntries(); exports the Nav3 runtime (NavKey)
     │   ├── navigation-impl/        # NavigatorReal
