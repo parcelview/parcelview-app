@@ -20,6 +20,7 @@ ParcelView is a Kotlin Multiplatform app targeting **Android** and **iOS** (prim
 | DI | Koin (`koin-core`, `koin-compose`, `koin-compose-viewmodel`) |
 | State management | MVI — ViewModel + StateFlow |
 | Async | Kotlin Coroutines |
+| Storage | multiplatform-settings + Android Keystore / iOS Keychain (`core-storage`) |
 
 ---
 
@@ -71,6 +72,7 @@ parcelview-app/
 ├── composeApp/                     # kmp/lib: App() nav host, root Koin init (initKoin); depends on public + wiring only
 ├── core/
 │   ├── core-common/                # Result<T, E>, AppError, DataError
+│   ├── core-storage/               # SecureStore (secrets), PreferencesStore (plain settings); coreStorageModule
 │   └── core-ui/                    # ParcelViewTheme, design system components
 └── feature/
     ├── navigation/                 # app-wide navigation (see Navigation)
@@ -392,6 +394,7 @@ When comparing a `NavigatorReal` back stack, use `backStack.toList()`: on Kotlin
 |---|---|
 | Theme, typography, colors | `core/core-ui` |
 | `Result`, `AppError`, `DataError` | `core/core-common` |
+| `SecureStore`, `PreferencesStore` | `core/core-storage` |
 | `Navigator`, `EntryProviderInstaller`, `navigationEntries()` (and the Nav3 runtime export) | `feature/navigation/navigation-public` |
 | `NavigatorReal` / `NavigatorFake` | `navigation-impl` / `navigation-testing` |
 | NavKeys, public entry contracts, shared domain models, repository interfaces | `feature/<name>/<name>-public` |
