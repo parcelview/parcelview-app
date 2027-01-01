@@ -1,0 +1,24 @@
+# Shared app: root composable, nav host (App.kt) and root Koin setup.
+# Depends on feature *-public and *-wiring modules only, never *-impl.
+# Platform entry points live in androidApp, iosApp and webApp.
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/kmp-lib.module-template.yaml
+  - //build-logic/compose.module-template.yaml
+
+dependencies:
+  - //core/core-navigation
+  - //core/core-ui
+  - //feature/parcels/parcels-public
+  - //feature/parcels/parcels-wiring
+  - //feature/scanner/scanner-public
+  - //feature/scanner/scanner-wiring
+  - //feature/settings/settings-public
+  - //feature/settings/settings-wiring
+  - $libs.androidx.nav3.ui
+  - $libs.compose.material.icons
+  - $libs.koin.compose
+  - $libs.koin.core

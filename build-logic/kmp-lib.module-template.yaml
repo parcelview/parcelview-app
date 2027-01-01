@@ -1,0 +1,4 @@
+# Base for every kmp/lib module. Each module still declares its own `product:` with
+# platforms [android, iosArm64, iosSimulatorArm64, wasmJs] (templates can't declare products).
+apply:
+  - //build-logic/android.module-template.yaml

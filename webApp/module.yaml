@@ -1,0 +1,7 @@
+product: wasm-js/app
+
+apply:
+  - //build-logic/compose.module-template.yaml
+
+dependencies:
+  - //composeApp

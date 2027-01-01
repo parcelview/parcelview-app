@@ -1,0 +1,4 @@
+# Applied (directly or through another template) by every module.
+settings:
+  kotlin:
+    version: 2.5.0

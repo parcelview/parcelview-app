@@ -1,0 +1,7 @@
+product: ios/app
+
+apply:
+  - //build-logic/compose.module-template.yaml
+
+dependencies:
+  - //composeApp

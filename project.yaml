@@ -1,0 +1,7 @@
+modules:
+  - androidApp
+  - composeApp
+  - core/*
+  - feature/*/*
+  - iosApp
+  - webApp

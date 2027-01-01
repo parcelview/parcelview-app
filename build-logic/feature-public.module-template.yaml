@@ -1,0 +1,10 @@
+# feature/<name>/<name>-public: NavKeys, shared data classes, repository interfaces.
+apply:
+  - //build-logic/kmp-lib.module-template.yaml
+
+dependencies:
+  - //core/core-navigation: exported
+
+settings:
+  kotlin:
+    serialization: enabled

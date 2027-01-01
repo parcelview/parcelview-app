@@ -1,0 +1,11 @@
+# feature/<name>/<name>-impl: ViewModels, use cases, screens, repository implementations, internal mappers.
+# DI bindings and navigation entries live in <name>-wiring, not here.
+apply:
+  - //build-logic/kmp-lib.module-template.yaml
+  - //build-logic/compose.module-template.yaml
+
+dependencies:
+  - //core/core-ui
+  - $libs.androidx.lifecycle.viewmodelCompose
+  - $libs.compose.material.icons
+  - $libs.koin.compose.viewmodel

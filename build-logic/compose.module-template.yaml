@@ -1,0 +1,13 @@
+# Compose Multiplatform: compiler plugin, runtime and the common UI libraries.
+apply:
+  - //build-logic/common.module-template.yaml
+
+dependencies:
+  - $compose.foundation
+  - $compose.material3
+  - $compose.ui
+
+settings:
+  compose:
+    enabled: true
+    version: 1.13.0

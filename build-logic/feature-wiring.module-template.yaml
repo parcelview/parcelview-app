@@ -1,0 +1,11 @@
+# feature/<name>/<name>-wiring: integration glue between public and impl. Keep it thin:
+# the Koin module (DI bindings) and the Nav3 entry installer (NavKey -> screen). No business logic or UI.
+# The app (composeApp) depends on *-public + *-wiring only; impl stays off its compile classpath
+# because each wiring module depends on its impl without `exported`.
+apply:
+  - //build-logic/kmp-lib.module-template.yaml
+  - //build-logic/compose.module-template.yaml
+
+dependencies:
+  - $libs.koin.core
+  - $libs.koin.compose.viewmodel
