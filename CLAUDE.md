@@ -238,14 +238,16 @@ val parcelsModule = module {
 ### `composeApp` collects and starts all modules
 
 ```kotlin
-// composeApp/src/.../AppDI.kt
+// composeApp/src/.../di/AppDI.kt
 fun initKoin(config: KoinAppDeclaration = {}) {
     if (KoinPlatform.getKoinOrNull() != null) return   // already started
     startKoin {
         config()
         modules(
-            // TEMPORARY: the authentication feature will decide the start destination (login vs home).
-            navigationModule(startDestination = ParcelsList),
+            coreStorageModule,
+            coreNetworkModule,
+            navigationModule(startDestination = SignIn),   // the session picks the real root
+            authModule,
             parcelsModule,
             scannerModule,
             settingsModule,
@@ -311,7 +313,7 @@ interface Navigator {
 - The stack is never empty: it starts at the start destination, `popBackStack()` never removes the root, and `mainNavigation` leaves exactly one key.
 - Call it on the main thread only (ViewModel `onEvent` / `viewModelScope` is fine).
 - The back stack lives in memory only: it survives configuration changes but not process death.
-- The start destination is **temporarily** `ParcelsList` (in `initKoin()`); the authentication feature will decide it.
+- The **session decides the root** (see Authentication). `navigationModule(startDestination = SignIn)` is only the initial key; `App` shows a splash until the session is restored.
 
 ### Navigating from a feature
 
@@ -369,6 +371,18 @@ NavDisplay(
 - NavKeys are `@Serializable data object` / `data class` in the feature's **public** module.
 - Bottom tabs call `navigator.mainNavigation(tab.root)`; the selected tab is derived from `navigator.backStack.first()`. The tabs are **temporary** and will be reworked once a home screen exists. The `Tab` enum lives in `composeApp` (app-shell state, not a NavKey — no feature module should reference it).
 - Back (system gesture or an in-screen back button via `UiEvent`) calls `popBackStack()`; at the root it does nothing, so the system handles back (Android closes the app).
+- The bottom bar only shows on a tab root (`Tab.forRoot(root) != null`), so auth screens have none.
+
+---
+
+## Authentication
+
+- `auth-public` exposes `SessionRepository` (`session: StateFlow<SessionState>`: `Restoring` / `SignedOut` / `SignedIn(user)`, `signOut()`), `AccountRepository` (`deleteAccount()`) and the `SignIn` / `CreateAccount` NavKeys. Features that need the user depend on `auth-public` only; tests use `SessionRepositoryFake` / `AccountRepositoryFake` from `auth-testing`.
+- **The session navigates, nothing else does.** `App` calls `requiredRoot(session, root)` (`composeApp/.../navigation/SessionRoot.kt`): signed out → `SignIn`; signed in on an auth screen → `SignedInRoot` (TEMPORARY: `ParcelsList` until a home screen exists). Sign-in, sign-out, account deletion and a rejected refresh token only change the session; no ViewModel navigates for them.
+- `SessionStore` (auth-impl) owns the tokens and the state. A session is bound to the server that issued it: a session for another server is dropped on restore or on a server switch. Startup never waits for the network (the stored user is shown; `/v1/me` refreshes it in the background).
+- `AuthTokenProviderReal` implements core-network's `AuthTokenProvider`: one refresh at a time, a rejected refresh token ends the session, a network failure keeps it.
+- **Adding a sign-in method** (Apple, Google, a self-hoster's OIDC provider): add a `Credential` subtype and its backend exchange in `AuthRepositoryReal.signIn`, and a `SignInOption` (its button and flow) bound in `auth-wiring`. The sign-in screen shows every registered option; the session, token handling and other features don't change.
+- The server can only be changed while signed out (the picker is on the auth screens; Settings shows it read-only).
 
 ### Testing navigation
 
