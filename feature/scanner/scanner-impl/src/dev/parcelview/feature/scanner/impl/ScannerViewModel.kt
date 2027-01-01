@@ -7,14 +7,14 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class ScannerViewModel : ViewModel() {
 
-    sealed class UiState {
-        object Idle : UiState()
+    sealed interface UiState {
+        data object Idle : UiState
     }
 
-    sealed class UiEvent
+    sealed interface UiEvent
 
-    sealed class UiAction {
-        object NoAction : UiAction()
+    sealed interface UiAction {
+        data object NoAction : UiAction
     }
 
     private val _uiState = MutableStateFlow<UiState>(UiState.Idle)

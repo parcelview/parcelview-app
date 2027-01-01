@@ -17,16 +17,17 @@ import org.koin.compose.viewmodel.koinViewModel
 private val dummyParcels = listOf("TRK-001", "TRK-002", "TRK-003")
 
 @Composable
-fun ParcelsListScreen(onParcelClick: (String) -> Unit, viewModel: ParcelsViewModel = koinViewModel<ParcelsViewModel>()) {
+fun ParcelsListScreen(viewModel: ParcelsViewModel = koinViewModel<ParcelsViewModel>()) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         items(dummyParcels) { trackingId ->
             ListItem(
-                headlineContent = { Text(trackingId) },
                 supportingContent = { Text("Tap to view details") },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onParcelClick(trackingId) }
-            )
+                    .clickable { viewModel.onEvent(ParcelsViewModel.UiEvent.ParcelClicked(trackingId)) }
+            ) {
+                Text(trackingId)
+            }
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         }
     }

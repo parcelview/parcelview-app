@@ -1,5 +1,7 @@
 package dev.parcelview.app
 
+import dev.parcelview.feature.navigation.wiring.navigationModule
+import dev.parcelview.feature.parcels.ParcelsList
 import dev.parcelview.feature.parcels.wiring.parcelsModule
 import dev.parcelview.feature.scanner.wiring.scannerModule
 import dev.parcelview.feature.settings.wiring.settingsModule
@@ -18,6 +20,12 @@ fun initKoin(config: KoinAppDeclaration = {}) {
     if (KoinPlatform.getKoinOrNull() != null) return
     startKoin {
         config()
-        modules(parcelsModule, scannerModule, settingsModule)
+        modules(
+            // TEMPORARY: the authentication feature will decide the start destination (login vs home).
+            navigationModule(startDestination = ParcelsList),
+            parcelsModule,
+            scannerModule,
+            settingsModule,
+        )
     }
 }

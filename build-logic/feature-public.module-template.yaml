@@ -1,9 +1,10 @@
 # feature/<name>/<name>-public: NavKeys, shared data classes, repository interfaces.
+# Exports navigation-public, so every feature sees NavKey, Navigator and navigationEntries().
 apply:
   - //build-logic/kmp-lib.module-template.yaml
 
 dependencies:
-  - //core/core-navigation: exported
+  - //feature/navigation/navigation-public: exported
 
 settings:
   kotlin:

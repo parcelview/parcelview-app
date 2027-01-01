@@ -4,6 +4,7 @@ product:
 
 apply:
   - //build-logic/kmp-lib.module-template.yaml
+  - //build-logic/compose.module-template.yaml
 
 dependencies:
-  - $libs.androidx.nav3.runtime: exported
+  - //feature/navigation/navigation-public

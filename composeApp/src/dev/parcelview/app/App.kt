@@ -1,9 +1,11 @@
 package dev.parcelview.app
 
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -12,76 +14,77 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.parcelview.core.ui.ParcelViewTheme
+import dev.parcelview.feature.navigation.EntryProviderInstaller
+import dev.parcelview.feature.navigation.Navigator
 import dev.parcelview.feature.parcels.ParcelsList
-import dev.parcelview.feature.parcels.wiring.parcelsEntries
 import dev.parcelview.feature.scanner.Scanner
-import dev.parcelview.feature.scanner.wiring.scannerEntries
 import dev.parcelview.feature.settings.Settings
-import dev.parcelview.feature.settings.wiring.settingsEntries
+import org.koin.compose.getKoin
+import org.koin.compose.koinInject
 
-private enum class Tab { PARCELS, SCANNER, SETTINGS }
+/**
+ * Bottom-bar tabs. TEMPORARY: the tabs will be reworked once there's a home screen;
+ * until then each tab resets the back stack to its root via Navigator.mainNavigation.
+ */
+private enum class Tab(val root: NavKey, val label: String, val icon: ImageVector) {
+    PARCELS(ParcelsList, "Parcels", Icons.AutoMirrored.Filled.List),
+    SCANNER(Scanner, "Scanner", Icons.Default.Search),
+    SETTINGS(Settings, "Settings", Icons.Default.Settings),
+}
 
 @Composable
 fun App() {
     ParcelViewTheme {
-        val backStack = remember { mutableStateListOf<NavKey>(ParcelsList) }
-        val selectedTab = remember { mutableStateOf(Tab.PARCELS) }
+        val navigator: Navigator = koinInject()
+        val koin = getKoin()
+        val installers = remember { koin.getAll<EntryProviderInstaller>() }
+        val root = navigator.backStack.first()
 
         Scaffold(
             bottomBar = {
                 NavigationBar {
-                    NavigationBarItem(
-                        selected = selectedTab.value == Tab.PARCELS,
-                        onClick = {
-                            selectedTab.value = Tab.PARCELS
-                            backStack.clear()
-                            backStack.add(ParcelsList)
-                        },
-                        icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Parcels") },
-                        label = { Text("Parcels") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab.value == Tab.SCANNER,
-                        onClick = {
-                            selectedTab.value = Tab.SCANNER
-                            backStack.clear()
-                            backStack.add(Scanner)
-                        },
-                        icon = { Icon(Icons.Default.Search, contentDescription = "Scanner") },
-                        label = { Text("Scanner") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab.value == Tab.SETTINGS,
-                        onClick = {
-                            selectedTab.value = Tab.SETTINGS
-                            backStack.clear()
-                            backStack.add(Settings)
-                        },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                        label = { Text("Settings") }
-                    )
+                    Tab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = root == tab.root,
+                            onClick = { navigator.mainNavigation(tab.root) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                        )
+                    }
                 }
             }
         ) { innerPadding ->
             NavDisplay(
                 modifier = Modifier.padding(innerPadding),
-                backStack = backStack,
-                onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
+                backStack = navigator.backStack,
+                onBack = { navigator.popBackStack() },
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
                 entryProvider = entryProvider {
-                    parcelsEntries(
-                        onNavigate = { key -> backStack.add(key) },
-                        onBack = { backStack.removeLastOrNull() },
-                    )
-                    scannerEntries()
-                    settingsEntries()
+                    installers.forEach { installer -> with(installer) { install() } }
+                },
+                transitionSpec = {
+                    slideInHorizontally(initialOffsetX = { it }) togetherWith
+                            slideOutHorizontally(targetOffsetX = { -it })
+                },
+                popTransitionSpec = {
+                    slideInHorizontally(initialOffsetX = { -it }) togetherWith
+                            slideOutHorizontally(targetOffsetX = { it })
+                },
+                predictivePopTransitionSpec = {
+                    slideInHorizontally(initialOffsetX = { -it }) togetherWith
+                            slideOutHorizontally(targetOffsetX = { it })
                 }
             )
         }

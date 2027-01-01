@@ -10,14 +10,16 @@ apply:
   - //build-logic/compose.module-template.yaml
 
 dependencies:
-  - //core/core-navigation
   - //core/core-ui
+  - //feature/navigation/navigation-public
+  - //feature/navigation/navigation-wiring
   - //feature/parcels/parcels-public
   - //feature/parcels/parcels-wiring
   - //feature/scanner/scanner-public
   - //feature/scanner/scanner-wiring
   - //feature/settings/settings-public
   - //feature/settings/settings-wiring
+  - $libs.androidx.lifecycle.viewmodelNavigation3
   - $libs.androidx.nav3.ui
   - $libs.compose.material.icons
   - $libs.koin.compose

@@ -7,3 +7,6 @@ apply:
 
 dependencies:
   - //feature/parcels/parcels-public
+
+test-dependencies:
+  - //feature/navigation/navigation-testing

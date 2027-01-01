@@ -60,13 +60,13 @@ parcelview-app/
 ├── webApp/                  # wasm-js/app: main() + index.html
 ├── composeApp/              # Shared app: App() nav host, root Koin setup (public + wiring deps only)
 ├── core/
-│   ├── core-ui/             # ParcelViewTheme and design system components
-│   └── core-navigation/     # Exports Nav3 runtime (NavKey) to feature public modules
+│   └── core-ui/             # ParcelViewTheme and design system components
 └── feature/
+    ├── navigation/          # App-wide Navigator (public / impl / wiring / testing)
     ├── parcels/
     │   ├── parcels-public/  # Shared contract: NavKeys, domain models, repository interfaces
-    │   ├── parcels-impl/    # ViewModels, use cases, screens, repo impl, internal mappers
-    │   └── parcels-wiring/  # Koin module + Nav3 entry installer (thin glue)
+    │   ├── parcels-impl/    # ViewModels, use cases, screens, *Real implementations, internal mappers
+    │   └── parcels-wiring/  # Koin module incl. the feature's navigation entries (thin glue)
     ├── scanner/
     │   ├── scanner-public/
     │   ├── scanner-impl/
@@ -85,7 +85,7 @@ parcelview-app/
 
 ### MVI pattern
 
-Each screen has one ViewModel with three sealed classes: `UiState` (what to render), `UiEvent` (inputs from UI), and `UiAction` (one-time side effects like navigation or toasts). See [CLAUDE.md](./CLAUDE.md) for the full pattern with code examples.
+Each screen has one ViewModel with three sealed interfaces: `UiState` (what to render), `UiEvent` (inputs from UI), and `UiAction` (one-time UI side effects like toasts or dialogs). ViewModels navigate by calling the injected `Navigator` from `onEvent`. See [CLAUDE.md](./CLAUDE.md) for the full pattern with code examples.
 
 ---
 
