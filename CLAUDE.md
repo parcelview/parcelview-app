@@ -20,6 +20,7 @@ ParcelView is a Kotlin Multiplatform app targeting **Android** and **iOS** (prim
 | DI | Koin (`koin-core`, `koin-compose`, `koin-compose-viewmodel`) |
 | State management | MVI — ViewModel + StateFlow |
 | Async | Kotlin Coroutines |
+| Networking | Ktor client (`core-network`), kotlinx.serialization |
 | Storage | multiplatform-settings + Android Keystore / iOS Keychain (`core-storage`) |
 
 ---
@@ -73,6 +74,8 @@ parcelview-app/
 ├── core/
 │   ├── core-common/                # Result<T, E>, AppError, DataError
 │   ├── core-storage/               # SecureStore (secrets), PreferencesStore (plain settings); coreStorageModule
+│   ├── core-network/               # shared HttpClient, ApiClient, ServerConfig, AuthTokenProvider seam; coreNetworkModule
+│   ├── core-testing/               # core fakes (test-dependencies only)
 │   └── core-ui/                    # ParcelViewTheme, design system components
 └── feature/
     ├── navigation/                 # app-wide navigation (see Navigation)
@@ -118,9 +121,24 @@ androidApp / iosApp / webApp → composeApp → feature/*/*-wiring → feature/*
 - Because wiring is a separate module, anything it registers or renders (ViewModels, screens) must be `public` in impl. Keep everything else in impl `internal`.
 - No module may create a circular dependency. `core` modules have no knowledge of `feature` modules. `*-impl` modules depend on `core-ui`; `*-public` modules export `navigation-public` (via the template), so every feature sees `NavKey` and `Navigator`.
 
+### Core modules
+
+- Core modules don't use the public/impl/wiring split. A core module with bindings exposes its own Koin module (`val core<Name>Module`, e.g. `coreStorageModule`, `coreNetworkModule`), registered in `initKoin()`. Implementations stay `internal`; only interfaces and the Koin module are public.
+- Platform implementations use an `internal expect val platform<Name>Module: Module` with an actual per platform (see `core-storage`).
+- Core test doubles (`SecureStoreFake`, `PreferencesStoreFake`, `ServerConfigRepositoryFake`, `ServerProbeFake`) live in `core/core-testing`, used under `test-dependencies:` only.
+
 ### Errors (`core-common`)
 
 Expected failures are returned, never thrown: `Result<T, E : AppError>` (`Success` / `Failure`) with `map`, `mapError`, `flatMap`, `onSuccess`, `onFailure`. Network calls fail with `DataError.Network` (`Unreachable`, `Timeout`, `Serialization`, `Http(status, code)`, `Unknown`). `Http.code` is the backend's stable error `code` (e.g. `INVALID_CREDENTIALS`): features map it to their own `AppError` types. Never map on, or show, the server's `message`.
+
+### Networking (`core-network`)
+
+- **The server is chosen at runtime** (cloud or self-hosted, Bitwarden-style), so never hardcode a base URL. `ServerConfigRepository.serverConfig` is the selected server; requests resolve against it at send time. Check a self-hosted server with `ServerProbe` before `select`ing it.
+- Features call the API through `ApiClient` with an `ApiRoute` template: `apiClient.get<TrackingDto>(ApiRoute("/v1/tracking/{courier}/{trackingNumber}", "courier" to c, "trackingNumber" to n))`. Routes start with `/v1/...` (the `/api` context path is part of the server's `apiBaseUrl`). Use `Unit` as the response type for 204s.
+- Calls are authenticated by default. Public endpoints (sign-in, register, refresh) pass `authenticated = false`: no token is attached and a 401 is never answered with a refresh.
+- Tokens come from `AuthTokenProvider` (implemented by the auth feature). They are sent only to the selected server; refresh runs once for concurrent 401s.
+- DTOs are hand-written `@Serializable` classes in the feature's impl, mapped to domain models. Unknown JSON fields are ignored.
+- Other modules extend the client by binding an `HttpClientContributor` in Koin (e.g. future telemetry). **Anything recorded or sent off-device must be anonymous**: use the `ApiRouteTemplate` request attribute, never the URL (it holds tracking numbers and ids), never bodies, and never `SensitiveHeaders`. Check opt-in on each request, not when contributing.
 
 ---
 
@@ -395,6 +413,8 @@ When comparing a `NavigatorReal` back stack, use `backStack.toList()`: on Kotlin
 | Theme, typography, colors | `core/core-ui` |
 | `Result`, `AppError`, `DataError` | `core/core-common` |
 | `SecureStore`, `PreferencesStore` | `core/core-storage` |
+| `ApiClient`, `ServerConfig`, `AuthTokenProvider`, `HttpClientContributor` | `core/core-network` |
+| Core fakes | `core/core-testing` |
 | `Navigator`, `EntryProviderInstaller`, `navigationEntries()` (and the Nav3 runtime export) | `feature/navigation/navigation-public` |
 | `NavigatorReal` / `NavigatorFake` | `navigation-impl` / `navigation-testing` |
 | NavKeys, public entry contracts, shared domain models, repository interfaces | `feature/<name>/<name>-public` |

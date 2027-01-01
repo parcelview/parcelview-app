@@ -1,0 +1,13 @@
+# Test doubles for core modules (<Interface>Fake). Use only under test-dependencies:, never dependencies:.
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/kmp-lib.module-template.yaml
+
+dependencies:
+  - //core/core-network: exported
+  - //core/core-storage: exported
+  - $libs.kotlinx.coroutines.core
+  - $libs.ktor.client.mock: exported

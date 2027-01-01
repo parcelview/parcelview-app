@@ -1,0 +1,43 @@
+# Shared networking: one Ktor HttpClient for every feature, the user-selectable server
+# (ServerConfig), ApiClient (typed, route-templated calls returning Result), the AuthTokenProvider
+# seam the auth feature implements, and HttpClientContributor for other modules (e.g. telemetry)
+# to extend the client. Provides coreNetworkModule for Koin.
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/kmp-lib.module-template.yaml
+
+dependencies:
+  - //core/core-common: exported
+  - //core/core-storage
+  - $libs.koin.core: exported
+  - $libs.kotlinx.coroutines.core
+  - $libs.kotlinx.serialization.json
+  - $libs.ktor.client.auth
+  - $libs.ktor.client.content.negotiation
+  - $libs.ktor.client.core: exported
+  - $libs.ktor.serialization.kotlinx.json
+
+dependencies@android:
+  - $libs.ktor.client.okhttp
+
+dependencies@ios:
+  - $libs.ktor.client.darwin
+
+dependencies@wasmJs:
+  - $libs.ktor.client.js
+
+test-dependencies:
+  - //core/core-testing
+  - $libs.kotlinx.coroutines.test
+  - $libs.ktor.client.mock
+
+settings:
+  kotlin:
+    serialization: enabled
+
+test-settings:
+  kotlin:
+    optIns: [ kotlinx.coroutines.ExperimentalCoroutinesApi ]
