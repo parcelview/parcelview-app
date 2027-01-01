@@ -1,59 +1,40 @@
 # ParcelView
 
-A Kotlin Multiplatform Mobile (KMM) package-tracking app targeting Android, iOS, and Web (best-effort). The UI is built with Compose Multiplatform.
+A Kotlin Multiplatform package-tracking app targeting Android, iOS, and Web (Wasm, best-effort). The UI is built with Compose Multiplatform.
 
-* [/composeApp](./composeApp/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./composeApp/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./composeApp/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./composeApp/src/jvmMain/kotlin)
-    folder is the appropriate location.
+Built with the [Kotlin Toolchain](https://kotlin-toolchain.org/) (formerly Amper). There is no Gradle build:
+each module is described by a `module.yaml`, shared settings live in `*.module-template.yaml` files in [`build-logic/`](./build-logic), and
+library versions live in [`gradle/libs.versions.toml`](./gradle/libs.versions.toml).
 
-* [/iosApp](./iosApp/iosApp) contains iOS applications. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+### Prerequisites
 
-### Build and Run Android Application
+- macOS with Xcode installed (for iOS; run `xcodebuild -runFirstLaunch` once).
+- Nothing else: `./kotlin` downloads the pinned Toolchain (0.15.0), a JDK, and the Android SDK on first use.
+- IDE: Android Studio (2026.2+) or IntelliJ IDEA (EAP) with the **Kotlin Toolchain** plugin
+  (in IntelliJ IDEA, also the **Kotlin Multiplatform** and **Android** plugins).
+  Open the project via `project.yaml`. If the IDE tries a Gradle sync, delete the stale Gradle files in `.idea/`
+  (`gradle.xml`, old `*.iml` / `modules.xml`) and reopen.
 
-To build and run the development version of the Android app, use the run configuration from the run widget
-in your IDE’s toolbar or build it directly from the terminal:
-- on macOS/Linux
-  ```shell
-  ./gradlew :composeApp:assembleDebug
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :composeApp:assembleDebug
-  ```
+### Build and test
 
-### Build and Run Web Application
+```shell
+./kotlin build          # build every module
+./kotlin test           # run tests
+./kotlin show modules   # list modules
+```
 
-To build and run the development version of the web app, use the run configuration from the run widget
-in your IDE's toolbar or run it directly from the terminal:
-- for the Wasm target (faster, modern browsers):
-  - on macOS/Linux
-    ```shell
-    ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
-    ```
-  - on Windows
-    ```shell
-    .\gradlew.bat :composeApp:wasmJsBrowserDevelopmentRun
-    ```
-- for the JS target (slower, supports older browsers):
-  - on macOS/Linux
-    ```shell
-    ./gradlew :composeApp:jsBrowserDevelopmentRun
-    ```
-  - on Windows
-    ```shell
-    .\gradlew.bat :composeApp:jsBrowserDevelopmentRun
-    ```
+On Windows use `.\kotlin.bat` instead of `./kotlin`.
 
-### Build and Run iOS Application
+### Run
 
-To build and run the development version of the iOS app, use the run configuration from the run widget
-in your IDE’s toolbar or open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+```shell
+./kotlin run -m androidApp   # installs and launches on a device/emulator (starts one if needed)
+./kotlin run -m iosApp       # launches on an iOS simulator
+./kotlin run -m webApp       # Wasm build, served locally and opened in a browser
+```
+
+In the IDE, use the shared run configurations in [`.run/`](./.run): `androidApp`, `iosApp`, `webApp` and `build all`.
+The iOS app can also be opened and run from Xcode: [`iosApp/module.xcodeproj`](./iosApp).
 
 ---
 
@@ -73,30 +54,38 @@ in your IDE’s toolbar or open the [/iosApp](./iosApp) directory in Xcode and r
 ### Module structure
 
 ```
-parcelview-mobile/
-├── composeApp/          # App shell: entry points, root DI init, nav host
+parcelview-app/
+├── androidApp/              # android/app: ParcelViewApplication + MainActivity
+├── iosApp/                  # ios/app: SwiftUI entry point + MainViewController
+├── webApp/                  # wasm-js/app: main() + index.html
+├── composeApp/              # Shared app: App() nav host, root Koin setup (public + wiring deps only)
 ├── core/
-│   ├── core-ui/         # Shared theme and design system components
-│   └── core-navigation/ # NavKey base, shared nav utilities
+│   └── core-ui/             # ParcelViewTheme and design system components
 └── feature/
+    ├── navigation/          # App-wide Navigator (public / impl / wiring / testing)
     ├── parcels/
-    │   ├── public/      # NavKeys, data classes, repository interfaces
-    │   └── impl/        # ViewModel, screens, repo impl, Koin module
+    │   ├── parcels-public/  # Shared contract: NavKeys, domain models, repository interfaces
+    │   ├── parcels-impl/    # ViewModels, use cases, screens, *Real implementations, internal mappers
+    │   └── parcels-wiring/  # Koin module incl. the feature's navigation entries (thin glue)
     ├── scanner/
-    │   ├── public/
-    │   └── impl/
+    │   ├── scanner-public/
+    │   ├── scanner-impl/
+    │   └── scanner-wiring/
     └── settings/
-        ├── public/
-        └── impl/
+        ├── settings-public/
+        ├── settings-impl/
+        └── settings-wiring/
 ```
 
-**Dependency direction:** `composeApp → feature:*:impl → feature:*:public → core:*`
+**Dependency direction:** `androidApp / iosApp / webApp → composeApp → feature/*/*-wiring → feature/*/*-impl → feature/*/*-public → core/*`
 
-Feature `impl` modules may depend on other features' `public` modules, but **never** on another feature's `impl`.
+- `composeApp` depends on features' `*-public` and `*-wiring` modules, **never** `*-impl` (enforced by the build).
+- Feature `*-impl` modules may depend on other features' `*-public` modules, but **never** on another feature's `*-impl` or `*-wiring`.
+- `*-wiring` stays thin: DI bindings and navigation entries only.
 
 ### MVI pattern
 
-Each screen has one ViewModel with three sealed classes: `UiState` (what to render), `UiEvent` (inputs from UI), and `UiAction` (one-time side effects like navigation or toasts). See [CLAUDE.md](./CLAUDE.md) for the full pattern with code examples.
+Each screen has one ViewModel with three sealed interfaces: `UiState` (what to render), `UiEvent` (inputs from UI), and `UiAction` (one-time UI side effects like toasts or dialogs). ViewModels navigate by calling the injected `Navigator` from `onEvent`. See [CLAUDE.md](./CLAUDE.md) for the full pattern with code examples.
 
 ---
 

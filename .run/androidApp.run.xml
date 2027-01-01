@@ -1,0 +1,6 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="androidApp" type="Amper.Run" factoryName="Amper.Run">
+    <option name="command" value="run -m androidApp" />
+    <method v="2" />
+  </configuration>
+</component>

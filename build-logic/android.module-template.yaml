@@ -1,0 +1,11 @@
+# Android SDK levels, shared by the android/app module and every kmp/lib module.
+apply:
+  - //build-logic/common.module-template.yaml
+
+settings:
+  android:
+    # androidx Compose 1.13 (pulled in by CMP 1.13) requires compileSdk 37.1+
+    compileSdk:
+      apiLevel: 37
+      minorApiLevel: 1
+    minSdk: 24

@@ -1,0 +1,13 @@
+# App-wide navigation contract: Navigator, EntryProviderInstaller, navigationEntries().
+# Every feature's *-public module exports this (via feature-public.module-template.yaml),
+# so NavKey and Navigator are available to every feature.
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/kmp-lib.module-template.yaml
+
+dependencies:
+  - $libs.androidx.nav3.runtime: exported
+  - $libs.koin.core

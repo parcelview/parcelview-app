@@ -1,0 +1,16 @@
+product: android/app
+
+apply:
+  - //build-logic/android.module-template.yaml
+  - //build-logic/compose.module-template.yaml
+
+dependencies:
+  - //composeApp
+  - $libs.androidx.activity.compose
+  - $libs.koin.android
+
+settings:
+  android:
+    applicationId: dev.parcelview.androidapp
+    versionCode: 1
+    versionName: "1.0"

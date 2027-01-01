@@ -6,7 +6,7 @@ This file is the primary reference for all architecture decisions in this projec
 
 ## Project Overview
 
-ParcelView is a Kotlin Multiplatform Mobile (KMM) app targeting **Android** and **iOS** (primary), with **Web as best-effort**. The UI is built entirely with Compose Multiplatform.
+ParcelView is a Kotlin Multiplatform app targeting **Android** and **iOS** (primary), with **Web (Wasm) as best-effort**. The UI is built entirely with Compose Multiplatform. The build uses the **Kotlin Toolchain** (formerly Amper), not Gradle.
 
 ---
 
@@ -14,6 +14,7 @@ ParcelView is a Kotlin Multiplatform Mobile (KMM) app targeting **Android** and 
 
 | Concern | Library |
 |---|---|
+| Build | Kotlin Toolchain 0.15.0 (`./kotlin`), `module.yaml` per module |
 | UI | Compose Multiplatform |
 | Navigation | `androidx.navigation3` (already integrated) |
 | DI | Koin (`koin-core`, `koin-compose`, `koin-compose-viewmodel`) |
@@ -22,79 +23,127 @@ ParcelView is a Kotlin Multiplatform Mobile (KMM) app targeting **Android** and 
 
 ---
 
-## Gradle Module Structure
+## Build (Kotlin Toolchain)
+
+There is **no Gradle**. Do not run `gradle`/`./gradlew` or add `build.gradle.kts` files.
+
+```shell
+./kotlin build                 # build everything
+./kotlin test                  # run tests (Wasm tests are not supported by the Toolchain yet)
+./kotlin show modules          # list modules
+./kotlin run -m androidApp     # or iosApp / webApp
+```
+
+- `project.yaml` lists modules; `core/*` and `feature/*/*` are globs, so a new feature or core module only needs a `module.yaml`.
+- Each module has a `module.yaml`. Shared configuration lives in templates in `build-logic/`, applied with `apply: [ //build-logic/<name>.module-template.yaml ]`. Put new templates there too:
+
+| Template | Contents | Applied by |
+|---|---|---|
+| `common.module-template.yaml` | Kotlin version | everything (via other templates) |
+| `android.module-template.yaml` | Android `compileSdk` / `minSdk` | `androidApp`, `kmp-lib` |
+| `kmp-lib.module-template.yaml` | base for `kmp/lib` modules | `composeApp`, `core/*`, feature templates |
+| `compose.module-template.yaml` | Compose version + foundation/material3/ui | every module with UI |
+| `feature-public.module-template.yaml` | serialization + `navigation-public` (exported) | `feature/*/*-public` |
+| `feature-impl.module-template.yaml` | compose, `core-ui`, `koin-compose-viewmodel`, lifecycle-viewmodel, icons | `feature/*/*-impl` |
+| `feature-wiring.module-template.yaml` | compose, `koin-core`, `koin-compose-viewmodel` | `feature/*/*-wiring` |
+
+- Templates cannot declare `product:`, so every `kmp/lib` module declares `platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]` itself.
+- Library versions live in `gradle/libs.versions.toml` (referenced as `$libs.<key>`). Compose libraries come from the built-in `$compose.*` catalog; Kotlin/Compose versions are set in the templates. Never put literal Maven coordinates in a `module.yaml`.
+- **Module names are directory basenames and must be unique** across the project. That's why feature modules are `<feature>-public` / `<feature>-impl` / `<feature>-wiring`, not `public` / `impl` / `wiring`.
+- Module dependencies use root-relative paths: `- //feature/parcels/parcels-public`. Mark a dependency `exported` only when its types appear in this module's public API.
+- Source layout: `src/` (common), `src@android/`, `src@ios/`, `src@wasmJs/`, `test/`. Compose resources go in `composeResources/` at the module root.
+- iOS: `iosApp/module.xcodeproj` is required by the Toolchain (its `Build Kotlin` phase calls `kotlin tool xcode-integration`). Swift code lives in `iosApp/src/` and imports the `KotlinModules` framework.
+- IDE: Android Studio (2026.2+) or IntelliJ IDEA (EAP), with the Kotlin Toolchain plugin. Open the project via `project.yaml`. If the IDE tries a Gradle sync, delete the stale Gradle files in `.idea/` (`gradle.xml`, old `*.iml` / `modules.xml`) and reopen. Shared run configurations for `androidApp`, `iosApp`, `webApp` and `build all` live in `.run/`.
+
+---
+
+## Module Structure
 
 ```
-parcelview-mobile/
-├── composeApp/                     # App shell: entry points, root DI init, nav host
-│   └── src/
-│       ├── commonMain/
-│       ├── androidMain/            # MainActivity
-│       └── iosMain/                # MainViewController
+parcelview-app/
+├── project.yaml
+├── build-logic/                    # *.module-template.yaml: shared module configuration
+├── gradle/libs.versions.toml       # version catalog (kept; no Gradle build)
+├── androidApp/                     # android/app: ParcelViewApplication (starts Koin), MainActivity, AndroidManifest, res/
+├── iosApp/                         # ios/app: module.xcodeproj, SwiftUI entry, MainViewController.kt
+├── webApp/                         # wasm-js/app: main(), resources/index.html
+├── composeApp/                     # kmp/lib: App() nav host, root Koin init (initKoin); depends on public + wiring only
 ├── core/
-│   ├── core-ui/                    # Shared theme, design system components
-│   └── core-navigation/            # NavKey base, shared nav utilities
-├── feature/
-│   ├── parcels/
-│   │   ├── public/                 # :feature:parcels:public
-│   │   │   └── commonMain/ → interfaces, NavKey (ParcelsList, ParcelDetail), data classes
-│   │   └── impl/                   # :feature:parcels:impl
-│   │       └── commonMain/ → ViewModel, screens, repository impl, Koin module
-│   ├── scanner/
-│   │   ├── public/                 # :feature:scanner:public
-│   │   └── impl/                   # :feature:scanner:impl
-│   └── settings/
-│       ├── public/                 # :feature:settings:public
-│       └── impl/                   # :feature:settings:impl
-└── gradle/
-    └── libs.versions.toml
+│   └── core-ui/                    # ParcelViewTheme, design system components
+└── feature/
+    ├── navigation/                 # app-wide navigation (see Navigation)
+    │   ├── navigation-public/      # Navigator, EntryProviderInstaller, navigationEntries(); exports the Nav3 runtime (NavKey)
+    │   ├── navigation-impl/        # NavigatorReal
+    │   ├── navigation-wiring/      # navigationModule(startDestination)
+    │   └── navigation-testing/     # NavigatorFake (test-dependencies only)
+    ├── parcels/
+    │   ├── parcels-public/         # shared contract: NavKeys (ParcelsList, ParcelDetail), domain models, repository interfaces
+    │   ├── parcels-impl/           # ViewModels, use cases, screens, repository implementations, internal mappers
+    │   └── parcels-wiring/         # Koin module, incl. the feature's navigationEntries(ParcelsNavKey.FEATURE_NAME) { }
+    ├── scanner/
+    │   ├── scanner-public/
+    │   ├── scanner-impl/
+    │   └── scanner-wiring/
+    └── settings/
+        ├── settings-public/
+        ├── settings-impl/
+        └── settings-wiring/
 ```
 
-### Public vs Impl split
+### Public / Impl / Wiring split
 
-Every feature has two Gradle modules:
+Every feature has three modules:
 
-- **`public`** — only what other modules need: `NavKey` types, data classes, repository interfaces. Keep this minimal.
-- **`impl`** — everything else: ViewModel, screen Composables, repository implementation, Koin module.
+- **`<feature>-public`** — the shared contract: `NavKey` types and public entry contracts, domain models needed outside the feature, repository interfaces. Keep this minimal.
+- **`<feature>-impl`** — the feature itself: ViewModels, use cases, screen Composables, UI state, repository implementations, internal mappers, business logic.
+- **`<feature>-wiring`** — integration glue only: the feature's Koin module, holding its DI bindings and its navigation entries (`navigationEntries(<Feature>NavKey.FEATURE_NAME) { entry<Key> { Screen() } }`, mapping its NavKeys to impl screens). Keep it thin: no business logic, no UI beyond calling impl screens.
+
+A feature may also have a **`<feature>-testing`** module with its test doubles (`<Interface>Fake`), which other modules use under `test-dependencies:` only. Fakes can't live in impl (other features may not depend on it) and don't belong in public (they'd ship in the app).
 
 ### Dependency direction
 
 ```
-composeApp → feature:*:impl → feature:*:public → core:*
-                                                ↑
-                            feature:*:impl can depend on other feature:*:public (never impl)
+androidApp / iosApp / webApp → composeApp → feature/*/*-wiring → feature/*/*-impl → feature/*/*-public → core/*
+                                    │                 └──────────────────────────────────→ feature/*/*-public
+                                    └──→ feature/*/*-public
 ```
 
-No module may create a circular dependency. `core` modules have no knowledge of `feature` modules.
+- `composeApp` (the app) depends on `*-public` and `*-wiring` only, **never `*-impl`**. This is enforced by the build: each wiring module depends on its impl without `exported`, so impl classes aren't on `composeApp`'s compile classpath.
+- `*-impl` may depend on other features' `*-public`, never on their `*-impl` or `*-wiring`.
+- `*-wiring` depends on its own `*-public` and `*-impl` only.
+- Because wiring is a separate module, anything it registers or renders (ViewModels, screens) must be `public` in impl. Keep everything else in impl `internal`.
+- No module may create a circular dependency. `core` modules have no knowledge of `feature` modules. `*-impl` modules depend on `core-ui`; `*-public` modules export `navigation-public` (via the template), so every feature sees `NavKey` and `Navigator`.
 
 ---
 
 ## MVI Pattern (ViewModel)
 
-Every feature screen has exactly one ViewModel with **three sealed classes**:
+Every feature screen has exactly one ViewModel with **three sealed interfaces**:
 
 ```kotlin
-class ParcelsViewModel(private val repo: ParcelsRepository) : ViewModel() {
+class ParcelsViewModel(
+    private val repo: ParcelsRepository,
+    private val navigator: Navigator,
+) : ViewModel() {
 
     // 1. UiState — what the UI renders
-    sealed class UiState {
-        object Loading : UiState()
-        data class Success(val parcels: List<Parcel>) : UiState()
-        data class Error(val message: String) : UiState()
+    sealed interface UiState {
+        data object Loading : UiState
+        data class Success(val parcels: List<Parcel>) : UiState
+        data class Error(val message: String) : UiState
     }
 
     // 2. UiEvent — inputs from the UI (clicks, text changes, etc.)
-    sealed class UiEvent {
-        data class ParcelClicked(val trackingId: String) : UiEvent()
-        object RefreshRequested : UiEvent()
+    sealed interface UiEvent {
+        data class ParcelClicked(val trackingId: String) : UiEvent
+        data object RefreshRequested : UiEvent
     }
 
-    // 3. UiAction — one-time side effects (navigate, toast, dialog)
+    // 3. UiAction — one-time UI side effects (toast, dialog). NOT navigation.
     //    Always has a NoAction default; UI resets to NoAction after consuming
-    sealed class UiAction {
-        object NoAction : UiAction()
-        data class NavigateToDetail(val trackingId: String) : UiAction()
-        data class ShowToast(val message: String) : UiAction()
+    sealed interface UiAction {
+        data object NoAction : UiAction
+        data class ShowToast(val message: String) : UiAction
     }
 
     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
@@ -105,7 +154,7 @@ class ParcelsViewModel(private val repo: ParcelsRepository) : ViewModel() {
 
     fun onEvent(event: UiEvent) {
         when (event) {
-            is UiEvent.ParcelClicked -> _uiAction.value = UiAction.NavigateToDetail(event.trackingId)
+            is UiEvent.ParcelClicked -> navigator.navigateTo(ParcelDetail(event.trackingId))
             is UiEvent.RefreshRequested -> loadParcels()
         }
     }
@@ -120,10 +169,6 @@ class ParcelsViewModel(private val repo: ParcelsRepository) : ViewModel() {
 val action by viewModel.uiAction.collectAsState()
 LaunchedEffect(action) {
     when (val a = action) {
-        is UiAction.NavigateToDetail -> {
-            navController.push(ParcelDetail(a.trackingId))
-            viewModel.onActionConsumed()
-        }
         is UiAction.ShowToast -> {
             /* show toast */
             viewModel.onActionConsumed()
@@ -135,50 +180,57 @@ LaunchedEffect(action) {
 
 **Rules:**
 - `UiState` drives all rendering — use `when()` exhaustively in the Composable.
-- `UiEvent` is the only way the UI communicates with the ViewModel.
-- `UiAction` is for **one-time** side effects only. Always call `onActionConsumed()` immediately after handling.
+- `UiEvent` is the only way the UI communicates with the ViewModel. Screens take no navigation callbacks; they send a `UiEvent`.
+- **Navigation happens in the ViewModel:** inject `Navigator` and call it from `onEvent` (see Navigation). Never model navigation as a `UiAction`.
+- `UiAction` is for **one-time UI** side effects only (toast, dialog). Always call `onActionConsumed()` immediately after handling.
 - Never expose mutable state from a ViewModel (`_uiState` stays private).
+- ViewModels that need a NavKey argument take it through Koin parameters: `koinViewModel<ParcelDetailViewModel> { parametersOf(trackingId) }`.
 
 ---
 
 ## Koin DI
 
-### Dependencies (in `libs.versions.toml`)
+### Dependencies
 
-```toml
-[versions]
-koin = "4.x.x"   # check latest stable
+Declared in `gradle/libs.versions.toml` (`koin-core`, `koin-compose`, `koin-compose-viewmodel`). `*-impl` modules get `koin-compose-viewmodel` (for `koinViewModel()`) from `feature-impl.module-template.yaml`; `*-wiring` modules get `koin-core` + `koin-compose-viewmodel` from `feature-wiring.module-template.yaml`; `composeApp` adds `koin-core`.
 
-[libraries]
-koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
-koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
-koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }
-```
+### Each `wiring` module exports the feature's Koin module
 
-### Each `impl` module exports a Koin module
+Bindings live in wiring, never in impl. Prefer the constructor-reference forms (`viewModelOf`, `singleOf`, `factoryOf`):
 
 ```kotlin
-// feature/parcels/impl/src/commonMain/kotlin/.../ParcelsModule.kt
+// feature/parcels/parcels-wiring/src/.../ParcelsModule.kt
 val parcelsModule = module {
-    factory { ParcelsRepository(get()) }
-    viewModel { ParcelsViewModel(get()) }
+    singleOf(::ParcelsRepositoryReal) { bind<ParcelsRepository>() }
+    viewModelOf(::ParcelsViewModel)
+    navigationEntries(ParcelsNavKey.FEATURE_NAME) { /* see Navigation */ }
 }
 ```
 
 ### `composeApp` collects and starts all modules
 
 ```kotlin
-// composeApp/src/commonMain/kotlin/.../AppModule.kt
-val appModules = listOf(parcelsModule, scannerModule, settingsModule)
+// composeApp/src/.../AppDI.kt
+fun initKoin(config: KoinAppDeclaration = {}) {
+    if (KoinPlatform.getKoinOrNull() != null) return   // already started
+    startKoin {
+        config()
+        modules(
+            // TEMPORARY: the authentication feature will decide the start destination (login vs home).
+            navigationModule(startDestination = ParcelsList),
+            parcelsModule,
+            scannerModule,
+            settingsModule,
+        )
+    }
+}
 ```
 
-```kotlin
-// androidMain — Application.onCreate() or MainActivity
-startKoin { modules(appModules) }
+Each platform starts Koin once, before showing `App()`:
+- **Android:** `ParcelViewApplication.onCreate()` calls `initKoin { androidContext(...) }` (registered in `AndroidManifest.xml`). Never start Koin from `MainActivity`: activities are recreated on config changes, and starting Koin twice throws `KoinApplicationAlreadyStartedException`.
+- **iOS:** `MainViewController`. **Web:** `main()`.
 
-// iosMain — called from MainViewController before presenting root view
-startKoin { modules(appModules) }
-```
+`initKoin()` ignores repeat calls, so an entry point created more than once is safe.
 
 ### Injecting into Composables
 
@@ -194,47 +246,119 @@ fun ParcelsScreen() {
 
 ## Navigation
 
-Navigation uses `androidx.navigation3`. Each feature's **public** module defines its `NavKey` types:
+Navigation uses `androidx.navigation3`, wrapped by the app-wide **navigation feature** (`feature/navigation/`). Features never touch the back stack: they inject `Navigator` and navigate by `NavKey`.
+
+### NavKeys
+
+Each feature's **public** module defines its `NavKey` types:
 
 ```kotlin
-// feature/parcels/public/src/commonMain/kotlin/.../ParcelsNavKeys.kt
-@Serializable data object ParcelsList : NavKey
-@Serializable data class ParcelDetail(val trackingId: String) : NavKey
+// feature/parcels/parcels-public/src/.../ParcelsNavKeys.kt
+sealed interface ParcelsNavKey : NavKey {
+    companion object {
+        const val FEATURE_NAME = "parcels"
+    }
+}
+
+@Serializable data object ParcelsList : ParcelsNavKey
+@Serializable data class ParcelDetail(val trackingId: String) : ParcelsNavKey
 ```
 
-The nav graph is assembled in `composeApp` and delegates rendering to the feature's screen Composables (from `impl`).
+Every feature's NavKeys implement a sealed `<Feature>NavKey : NavKey` whose companion holds `const val FEATURE_NAME`, the name its entries are registered under. Reference it (`ParcelsNavKey.FEATURE_NAME`), never a string literal. The companion lives on the sealed interface because a `data object` can't have one.
 
-### Nav3 Actual Usage Patterns
+`NavKey` comes from the Nav3 runtime, which `navigation-public` exports; every `*-public` module exports `navigation-public` via `feature-public.module-template.yaml`.
 
-Navigation is driven by a `SnapshotStateList<Any>` backStack that is the single source of truth:
+### Navigator (`navigation-public`)
 
 ```kotlin
-val backStack = remember { mutableStateListOf<Any>(ParcelsList) }
+interface Navigator {
+    val backStack: List<NavKey>                  // read-only; root first
+    fun navigateTo(destination: NavKey)          // push; ignored if destination is already on top
+    fun mainNavigation(destination: NavKey)      // clear the stack; destination becomes the only entry
+    fun popBackStack(): Boolean                  // pop; false + no-op when only the root is left
+}
+```
+
+- `NavigatorReal` (`navigation-impl`) holds the stack in a private `SnapshotStateList<NavKey>`, so `NavDisplay` recomposes on change. It's a Koin `single` registered by `navigationModule(startDestination)` (`navigation-wiring`).
+- The stack is never empty: it starts at the start destination, `popBackStack()` never removes the root, and `mainNavigation` leaves exactly one key.
+- Call it on the main thread only (ViewModel `onEvent` / `viewModelScope` is fine).
+- The back stack lives in memory only: it survives configuration changes but not process death.
+- The start destination is **temporarily** `ParcelsList` (in `initKoin()`); the authentication feature will decide it.
+
+### Navigating from a feature
+
+Inject `Navigator` into the ViewModel and navigate from `onEvent` (see MVI). `*-impl` already sees `Navigator` through its `*-public` module.
+
+```kotlin
+is UiEvent.ParcelClicked -> navigator.navigateTo(ParcelDetail(event.trackingId))
+is UiEvent.BackClicked -> navigator.popBackStack()
+```
+
+### Registering screens (`*-wiring`)
+
+Each feature owns its entries: its wiring module registers them inside its Koin module with `navigationEntries(feature)` (the Koin equivalent of a Hilt `@IntoSet` entry installer):
+
+```kotlin
+// feature/parcels/parcels-wiring/src/.../ParcelsModule.kt
+val parcelsModule = module {
+    viewModelOf(::ParcelsViewModel)
+    viewModelOf(::ParcelDetailViewModel)
+
+    navigationEntries(ParcelsNavKey.FEATURE_NAME) {
+        entry<ParcelsList> { ParcelsListScreen() }
+        entry<ParcelDetail> { key -> ParcelDetailScreen(trackingId = key.trackingId) }
+    }
+}
+```
+
+`navigationEntries` registers an `EntryProviderInstaller` (a `fun interface` over `EntryProviderScope<NavKey>`) under a Koin qualifier built from `feature`, so **`FEATURE_NAME` must be unique across features**: Koin has no multibindings, and two definitions with the same type and qualifier override each other.
+
+### The app (`composeApp/App.kt`)
+
+`App()` gets the `Navigator` and every installer from Koin; it never lists features or imports screens:
+
+```kotlin
+val navigator: Navigator = koinInject()
+val koin = getKoin()
+val installers = remember { koin.getAll<EntryProviderInstaller>() }
 
 NavDisplay(
-    backStack = backStack,
-    onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-    entryProvider = { key ->
-        when (key) {
-            is ParcelsList -> NavEntry(key) { ParcelsListScreen(onParcelClick = { id -> backStack.add(ParcelDetail(id)) }) }
-            is ParcelDetail -> NavEntry(key) { ParcelDetailScreen(trackingId = key.trackingId, onBack = { backStack.removeLastOrNull() }) }
-            is Scanner -> NavEntry(key) { ScannerScreen() }
-            is Settings -> NavEntry(key) { SettingsScreen() }
-            else -> error("Unknown route: $key")
-        }
-    }
+    backStack = navigator.backStack,
+    onBack = { navigator.popBackStack() },
+    entryDecorators = listOf(
+        rememberSaveableStateHolderNavEntryDecorator(),
+        rememberViewModelStoreNavEntryDecorator(),   // ViewModels scoped to their entry
+    ),
+    entryProvider = entryProvider {
+        installers.forEach { installer -> with(installer) { install() } }
+    },
 )
 ```
 
 **Key rules:**
-- `NavDisplay` + `entryProvider` lambda — not a registry, not routes. The lambda is called with each key in the backStack.
-- `backStack: SnapshotStateList<Any>` is the single source of truth for nav state.
-- `NavEntry(key) { Composable }` wraps each screen.
+- `Navigator` is the single source of truth for nav state; nothing else mutates the back stack.
+- A feature's `navigationEntries(...)` in `*-wiring` is the **only** place that maps its NavKeys → screen Composables. An unknown key fails at runtime.
 - NavKeys are `@Serializable data object` / `data class` in the feature's **public** module.
-- Tab switching clears the backStack entirely, then adds the tab root key.
-- Back navigation pops the backStack (remove last item).
-- `Tab` enum lives in `composeApp` (it is app-shell state, not a NavKey — no feature module should reference it).
-- The `entryProvider` lambda in `App.kt` is the **only** place that maps NavKeys → screen Composables; it imports screens from `feature:*:impl`.
+- Bottom tabs call `navigator.mainNavigation(tab.root)`; the selected tab is derived from `navigator.backStack.first()`. The tabs are **temporary** and will be reworked once a home screen exists. The `Tab` enum lives in `composeApp` (app-shell state, not a NavKey — no feature module should reference it).
+- Back (system gesture or an in-screen back button via `UiEvent`) calls `popBackStack()`; at the root it does nothing, so the system handles back (Android closes the app).
+
+### Testing navigation
+
+ViewModel tests use `NavigatorFake` from `navigation-testing` (same rules as `NavigatorReal`, on a plain list) and assert on its `backStack`:
+
+```yaml
+# feature/<name>/<name>-impl/module.yaml
+test-dependencies:
+  - //feature/navigation/navigation-testing
+```
+
+```kotlin
+val navigator = NavigatorFake(startDestination = ParcelsList)
+ParcelsViewModel(navigator).onEvent(UiEvent.ParcelClicked("TRK-1"))
+assertEquals(listOf<NavKey>(ParcelsList, ParcelDetail("TRK-1")), navigator.backStack)
+```
+
+When comparing a `NavigatorReal` back stack, use `backStack.toList()`: on Kotlin/Native and Wasm a `SnapshotStateList` isn't `equals` to a plain list with the same contents.
 
 ---
 
@@ -245,8 +369,12 @@ NavDisplay(
 | ViewModel file | `<Feature>ViewModel.kt` |
 | Screen Composable | `<Feature>Screen.kt` |
 | Repository interface | `<Feature>Repository.kt` (in `public`) |
-| Repository impl | `<Feature>RepositoryImpl.kt` (in `impl`) |
-| Koin module | `val <feature>Module = module { }` in `<Feature>Module.kt` |
+| Interface implementation | `<Interface>Real` (production) / `<Interface>Fake` (test double), e.g. `ParcelsRepositoryReal` (in `impl`), `NavigatorFake` (in `-testing`). Never `Impl`, never a `Fake` prefix |
+| Koin module | `val <feature>Module = module { }` in `<Feature>Module.kt` (in `wiring`) |
+| Feature NavKey parent | `sealed interface <Feature>NavKey : NavKey` with `companion object { const val FEATURE_NAME = "<feature>" }` (in `public`) |
+| Navigation entries | `navigationEntries(<Feature>NavKey.FEATURE_NAME) { }` inside `<feature>Module` (in `wiring`) |
+| Feature module dirs | `feature/<feature>/<feature>-public`, `-impl`, `-wiring` |
+| Packages | `dev.parcelview.feature.<feature>` (public), `.impl`, `.wiring` |
 | NavKey file | `<Feature>NavKeys.kt` (in `public`) |
 | UiState / UiEvent / UiAction | Nested inside the ViewModel class |
 
@@ -256,16 +384,26 @@ NavDisplay(
 
 | Code | Module |
 |---|---|
-| Theme, typography, colors | `core:core-ui` |
-| NavKey base type, nav utilities | `core:core-navigation` |
-| Repository interface, NavKeys, shared data classes | `feature:<name>:public` |
-| ViewModel, screens, repo impl, Koin module | `feature:<name>:impl` |
-| Entry points, root DI init, nav host | `composeApp` |
+| Theme, typography, colors | `core/core-ui` |
+| `Navigator`, `EntryProviderInstaller`, `navigationEntries()` (and the Nav3 runtime export) | `feature/navigation/navigation-public` |
+| `NavigatorReal` / `NavigatorFake` | `navigation-impl` / `navigation-testing` |
+| NavKeys, public entry contracts, shared domain models, repository interfaces | `feature/<name>/<name>-public` |
+| ViewModels, use cases, screens, UI state, `*Real` implementations, internal mappers | `feature/<name>/<name>-impl` |
+| Koin module, navigation entries | `feature/<name>/<name>-wiring` |
+| Test doubles (`*Fake`) for other modules' tests | `feature/<name>/<name>-testing` |
+| Root DI init, nav host (`App()`) | `composeApp` |
+| Platform entry points | `androidApp`, `iosApp`, `webApp` |
 
 ---
 
 ## Current State
 
-The feature module structure (public/impl split) and Koin DI are implemented. All three features (parcels, scanner, settings) have their `public` + `impl` Gradle modules with stub ViewModels (MVI structure in place, business logic is a TODO). Nav3 is fully wired in `composeApp/App.kt`. Screens currently use callback parameters for navigation (not yet wired through UiAction); full MVI navigation is a future task.
+The build runs on the Kotlin Toolchain. The feature module structure (public/impl/wiring split), `core-ui` (`ParcelViewTheme`, used by `App`), Koin DI and the navigation feature (`Navigator`, with ViewModels navigating from `UiEvent`s) are in place. All three features (parcels, scanner, settings) have stub ViewModels (MVI structure in place, business logic is a TODO). Temporary: the start destination (`ParcelsList`, until the authentication feature) and the bottom tabs (until a home screen exists).
 
-When adding a new feature, always create the `public` + `impl` modules from the start, even if the feature is simple.
+When adding a new feature, always create all three modules from the start, even if the feature is simple:
+
+1. `feature/<name>/<name>-public/module.yaml`: `kmp/lib` with the standard platforms, `apply: [//build-logic/feature-public.module-template.yaml]`. Add `<Name>NavKeys.kt` with `sealed interface <Name>NavKey : NavKey` (companion `FEATURE_NAME`) and the feature's keys.
+2. `feature/<name>/<name>-impl/module.yaml`: `kmp/lib` with the standard platforms, `apply: [//build-logic/feature-impl.module-template.yaml]`, depending on `//feature/<name>/<name>-public`.
+3. `feature/<name>/<name>-wiring/module.yaml`: `kmp/lib` with the standard platforms, `apply: [//build-logic/feature-wiring.module-template.yaml]`, depending on `//feature/<name>/<name>-impl` and `//feature/<name>/<name>-public` (neither `exported`). Add `<Name>Module.kt`: the Koin module, with `navigationEntries(<Name>NavKey.FEATURE_NAME) { }` for its screens.
+4. Add `-public` and `-wiring` (never `-impl`) to `composeApp/module.yaml` and register the Koin module in `initKoin()`. `App.kt` needs no change: it picks up the feature's entries from Koin.
+5. ViewModels that navigate inject `Navigator`; their tests use `NavigatorFake` (`test-dependencies: [//feature/navigation/navigation-testing]`).

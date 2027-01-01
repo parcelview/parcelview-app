@@ -23,10 +23,10 @@
 hs_err_pid*
 replay_pid*
 
-# Kotlin Gradle plugin data, see https://kotlinlang.org/docs/whatsnew20.html#new-directory-for-kotlin-data-in-gradle-projects
+# Kotlin Toolchain / IDE output
 .kotlin/
 *.iml
-.gradle
+.gradle/
 **/build/
 xcuserdata
 !src/**/build/

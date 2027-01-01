@@ -1,0 +1,10 @@
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/feature-wiring.module-template.yaml
+
+dependencies:
+  - //feature/scanner/scanner-impl
+  - //feature/scanner/scanner-public
