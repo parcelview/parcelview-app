@@ -444,7 +444,7 @@ When comparing a `NavigatorReal` back stack, use `backStack.toList()`: on Kotlin
 
 ## Current State
 
-The build runs on the Kotlin Toolchain. The feature module structure (public/impl/wiring split), `core-ui` (`ParcelViewTheme`, used by `App`), Koin DI and the navigation feature (`Navigator`, with ViewModels navigating from `UiEvent`s) are in place. All three features (parcels, scanner, settings) have stub ViewModels (MVI structure in place, business logic is a TODO). Temporary: the start destination (`ParcelsList`, until the authentication feature) and the bottom tabs (until a home screen exists).
+The build runs on the Kotlin Toolchain. The feature module structure (public/impl/wiring split), `core-ui` (`ParcelViewTheme`, used by `App`), Koin DI, the navigation feature (`Navigator`, with ViewModels navigating from `UiEvent`s), the core modules (`core-common`, `core-storage`, `core-network`) and the auth feature (email/password sign-in and account creation, self-hosted server selection, session restore/refresh, sign-out and account deletion in Settings) are in place. Parcels and scanner have stub ViewModels (business logic is a TODO). Temporary: the signed-in root (`ParcelsList`, until a home screen exists) and the bottom tabs.
 
 When adding a new feature, always create all three modules from the start, even if the feature is simple:
 

@@ -7,3 +7,14 @@ apply:
 
 dependencies:
   - //feature/settings/settings-public
+  - //feature/auth/auth-public: exported
+  - //core/core-network: exported
+
+test-dependencies:
+  - //core/core-testing
+  - //feature/auth/auth-testing
+  - $libs.kotlinx.coroutines.test
+
+test-settings:
+  kotlin:
+    optIns: [ kotlinx.coroutines.ExperimentalCoroutinesApi ]

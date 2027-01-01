@@ -1,0 +1,12 @@
+<resources>
+    <string name="settings_account_section">Account</string>
+    <string name="settings_signed_in_as">Signed in as</string>
+    <string name="settings_server">Server</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_delete_account">Delete account</string>
+    <string name="settings_delete_title">Delete your account?</string>
+    <string name="settings_delete_message">This permanently deletes your account and all your saved parcels. It can't be undone.</string>
+    <string name="settings_delete_confirm">Delete</string>
+    <string name="settings_delete_cancel">Cancel</string>
+    <string name="settings_delete_error">Couldn't delete your account. Check your connection and try again.</string>
+</resources>
