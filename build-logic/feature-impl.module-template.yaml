@@ -6,6 +6,7 @@ apply:
 
 dependencies:
   - //core/core-ui
+  - $compose.components.resources
   - $libs.androidx.lifecycle.viewmodelCompose
   - $libs.compose.material.icons
   - $libs.koin.compose.viewmodel

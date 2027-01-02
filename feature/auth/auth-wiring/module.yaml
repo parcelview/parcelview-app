@@ -1,0 +1,10 @@
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/feature-wiring.module-template.yaml
+
+dependencies:
+  - //feature/auth/auth-impl
+  - //feature/auth/auth-public

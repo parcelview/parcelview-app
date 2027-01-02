@@ -20,6 +20,8 @@ ParcelView is a Kotlin Multiplatform app targeting **Android** and **iOS** (prim
 | DI | Koin (`koin-core`, `koin-compose`, `koin-compose-viewmodel`) |
 | State management | MVI — ViewModel + StateFlow |
 | Async | Kotlin Coroutines |
+| Networking | Ktor client (`core-network`), kotlinx.serialization |
+| Storage | multiplatform-settings + Android Keystore / iOS Keychain (`core-storage`) |
 
 ---
 
@@ -44,7 +46,7 @@ There is **no Gradle**. Do not run `gradle`/`./gradlew` or add `build.gradle.kts
 | `kmp-lib.module-template.yaml` | base for `kmp/lib` modules | `composeApp`, `core/*`, feature templates |
 | `compose.module-template.yaml` | Compose version + foundation/material3/ui | every module with UI |
 | `feature-public.module-template.yaml` | serialization + `navigation-public` (exported) | `feature/*/*-public` |
-| `feature-impl.module-template.yaml` | compose, `core-ui`, `koin-compose-viewmodel`, lifecycle-viewmodel, icons | `feature/*/*-impl` |
+| `feature-impl.module-template.yaml` | compose, compose resources, `core-ui`, `koin-compose-viewmodel`, lifecycle-viewmodel, icons | `feature/*/*-impl` |
 | `feature-wiring.module-template.yaml` | compose, `koin-core`, `koin-compose-viewmodel` | `feature/*/*-wiring` |
 
 - Templates cannot declare `product:`, so every `kmp/lib` module declares `platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]` itself.
@@ -52,7 +54,9 @@ There is **no Gradle**. Do not run `gradle`/`./gradlew` or add `build.gradle.kts
 - **Module names are directory basenames and must be unique** across the project. That's why feature modules are `<feature>-public` / `<feature>-impl` / `<feature>-wiring`, not `public` / `impl` / `wiring`.
 - Module dependencies use root-relative paths: `- //feature/parcels/parcels-public`. Mark a dependency `exported` only when its types appear in this module's public API.
 - Source layout: `src/` (common), `src@android/`, `src@ios/`, `src@wasmJs/`, `test/`. Compose resources go in `composeResources/` at the module root.
+- Inside a module, group files into sub-packages by concern; never leave them all in the module's root package. Directories match packages, and tests mirror the package of the code they test. E.g. `core-network`: `api/`, `auth/`, `client/`, `server/`, `di/` (the Koin module). One top-level type per file, apart from small private helpers.
 - iOS: `iosApp/module.xcodeproj` is required by the Toolchain (its `Build Kotlin` phase calls `kotlin tool xcode-integration`). Swift code lives in `iosApp/src/` and imports the `KotlinModules` framework.
+- Strings shown to users are compose resources (`composeResources/values/strings.xml`, accessed as `Res.string.*` from `<module_name>.generated.resources`). ViewModels expose error types, never text; the screen maps them to strings.
 - IDE: Android Studio (2026.2+) or IntelliJ IDEA (EAP), with the Kotlin Toolchain plugin. Open the project via `project.yaml`. If the IDE tries a Gradle sync, delete the stale Gradle files in `.idea/` (`gradle.xml`, old `*.iml` / `modules.xml`) and reopen. Shared run configurations for `androidApp`, `iosApp`, `webApp` and `build all` live in `.run/`.
 
 ---
@@ -69,8 +73,13 @@ parcelview-app/
 ├── webApp/                         # wasm-js/app: main(), resources/index.html
 ├── composeApp/                     # kmp/lib: App() nav host, root Koin init (initKoin); depends on public + wiring only
 ├── core/
+│   ├── core-common/                # Result<T, E>, AppError, DataError
+│   ├── core-storage/               # SecureStore (secrets), PreferencesStore (plain settings); coreStorageModule
+│   ├── core-network/               # shared HttpClient, ApiClient, ServerConfig, AuthTokenProvider seam; coreNetworkModule
+│   ├── core-testing/               # core fakes (test-dependencies only)
 │   └── core-ui/                    # ParcelViewTheme, design system components
 └── feature/
+    ├── auth/                       # auth-public / -impl / -wiring / -testing (see Authentication)
     ├── navigation/                 # app-wide navigation (see Navigation)
     │   ├── navigation-public/      # Navigator, EntryProviderInstaller, navigationEntries(); exports the Nav3 runtime (NavKey)
     │   ├── navigation-impl/        # NavigatorReal
@@ -113,6 +122,25 @@ androidApp / iosApp / webApp → composeApp → feature/*/*-wiring → feature/*
 - `*-wiring` depends on its own `*-public` and `*-impl` only.
 - Because wiring is a separate module, anything it registers or renders (ViewModels, screens) must be `public` in impl. Keep everything else in impl `internal`.
 - No module may create a circular dependency. `core` modules have no knowledge of `feature` modules. `*-impl` modules depend on `core-ui`; `*-public` modules export `navigation-public` (via the template), so every feature sees `NavKey` and `Navigator`.
+
+### Core modules
+
+- Core modules don't use the public/impl/wiring split. A core module with bindings exposes its own Koin module (`val core<Name>Module`, e.g. `coreStorageModule`, `coreNetworkModule`), registered in `initKoin()`. Implementations stay `internal`; only interfaces and the Koin module are public.
+- Platform implementations use an `internal expect val platform<Name>Module: Module` with an actual per platform (see `core-storage`).
+- Core test doubles (`SecureStoreFake`, `PreferencesStoreFake`, `ServerConfigRepositoryFake`, `ServerProbeFake`) live in `core/core-testing`, used under `test-dependencies:` only.
+
+### Errors (`core-common`)
+
+Expected failures are returned, never thrown: `Result<T, E : AppError>` (`Success` / `Failure`) with `map`, `mapError`, `flatMap`, `onSuccess`, `onFailure`. Network calls fail with `DataError.Network` (`Unreachable`, `Timeout`, `Serialization`, `Http(status, code)`, `Unknown`). `Http.code` is the backend's stable error `code` (e.g. `INVALID_CREDENTIALS`): features map it to their own `AppError` types. Never map on, or show, the server's `message`.
+
+### Networking (`core-network`)
+
+- **The server is chosen at runtime** (cloud or self-hosted, Bitwarden-style), so never hardcode a base URL. `ServerConfigRepository.serverConfig` is the selected server; requests resolve against it at send time. Check a self-hosted server with `ServerProbe` before `select`ing it.
+- Features call the API through `ApiClient` with an `ApiRoute` template: `apiClient.get<TrackingDto>(ApiRoute("/v1/tracking/{courier}/{trackingNumber}", "courier" to c, "trackingNumber" to n))`. Routes start with `/v1/...` (the `/api` context path is part of the server's `apiBaseUrl`). Use `Unit` as the response type for 204s.
+- Calls are authenticated by default. Public endpoints (sign-in, register, refresh) pass `authenticated = false`: no token is attached and a 401 is never answered with a refresh.
+- Tokens come from `AuthTokenProvider` (implemented by the auth feature). They are sent only to the selected server; refresh runs once for concurrent 401s.
+- DTOs are hand-written `@Serializable` classes in the feature's impl, mapped to domain models. Unknown JSON fields are ignored.
+- Other modules extend the client by binding an `HttpClientContributor` in Koin (e.g. future telemetry). **Anything recorded or sent off-device must be anonymous**: use the `ApiRouteTemplate` request attribute, never the URL (it holds tracking numbers and ids), never bodies, and never `SensitiveHeaders`. Check opt-in on each request, not when contributing.
 
 ---
 
@@ -210,14 +238,16 @@ val parcelsModule = module {
 ### `composeApp` collects and starts all modules
 
 ```kotlin
-// composeApp/src/.../AppDI.kt
+// composeApp/src/.../di/AppDI.kt
 fun initKoin(config: KoinAppDeclaration = {}) {
     if (KoinPlatform.getKoinOrNull() != null) return   // already started
     startKoin {
         config()
         modules(
-            // TEMPORARY: the authentication feature will decide the start destination (login vs home).
-            navigationModule(startDestination = ParcelsList),
+            coreStorageModule,
+            coreNetworkModule,
+            navigationModule(startDestination = SignIn),   // the session picks the real root
+            authModule,
             parcelsModule,
             scannerModule,
             settingsModule,
@@ -283,7 +313,7 @@ interface Navigator {
 - The stack is never empty: it starts at the start destination, `popBackStack()` never removes the root, and `mainNavigation` leaves exactly one key.
 - Call it on the main thread only (ViewModel `onEvent` / `viewModelScope` is fine).
 - The back stack lives in memory only: it survives configuration changes but not process death.
-- The start destination is **temporarily** `ParcelsList` (in `initKoin()`); the authentication feature will decide it.
+- The **session decides the root** (see Authentication). `navigationModule(startDestination = SignIn)` is only the initial key; `App` shows a splash until the session is restored.
 
 ### Navigating from a feature
 
@@ -341,6 +371,18 @@ NavDisplay(
 - NavKeys are `@Serializable data object` / `data class` in the feature's **public** module.
 - Bottom tabs call `navigator.mainNavigation(tab.root)`; the selected tab is derived from `navigator.backStack.first()`. The tabs are **temporary** and will be reworked once a home screen exists. The `Tab` enum lives in `composeApp` (app-shell state, not a NavKey — no feature module should reference it).
 - Back (system gesture or an in-screen back button via `UiEvent`) calls `popBackStack()`; at the root it does nothing, so the system handles back (Android closes the app).
+- The bottom bar only shows on a tab root (`Tab.forRoot(root) != null`), so auth screens have none.
+
+---
+
+## Authentication
+
+- `auth-public` exposes `SessionRepository` (`session: StateFlow<SessionState>`: `Restoring` / `SignedOut` / `SignedIn(user)`, `signOut()`), `AccountRepository` (`deleteAccount()`) and the `SignIn` / `CreateAccount` NavKeys. Features that need the user depend on `auth-public` only; tests use `SessionRepositoryFake` / `AccountRepositoryFake` from `auth-testing`.
+- **The session navigates, nothing else does.** `App` calls `requiredRoot(session, root)` (`composeApp/.../navigation/SessionRoot.kt`): signed out → `SignIn`; signed in on an auth screen → `SignedInRoot` (TEMPORARY: `ParcelsList` until a home screen exists). Sign-in, sign-out, account deletion and a rejected refresh token only change the session; no ViewModel navigates for them.
+- `SessionStore` (auth-impl) owns the tokens and the state. A session is bound to the server that issued it: a session for another server is dropped on restore or on a server switch. Startup never waits for the network (the stored user is shown; `/v1/me` refreshes it in the background).
+- `AuthTokenProviderReal` implements core-network's `AuthTokenProvider`: one refresh at a time, a rejected refresh token ends the session, a network failure keeps it.
+- **Adding a sign-in method** (Apple, Google, a self-hoster's OIDC provider): add a `Credential` subtype and its backend exchange in `AuthRepositoryReal.signIn`, and a `SignInOption` (its button and flow) bound in `auth-wiring`. The sign-in screen shows every registered option; the session, token handling and other features don't change.
+- The server can only be changed while signed out (the picker is on the auth screens; Settings shows it read-only).
 
 ### Testing navigation
 
@@ -385,6 +427,10 @@ When comparing a `NavigatorReal` back stack, use `backStack.toList()`: on Kotlin
 | Code | Module |
 |---|---|
 | Theme, typography, colors | `core/core-ui` |
+| `Result`, `AppError`, `DataError` | `core/core-common` |
+| `SecureStore`, `PreferencesStore` | `core/core-storage` |
+| `ApiClient`, `ServerConfig`, `AuthTokenProvider`, `HttpClientContributor` | `core/core-network` |
+| Core fakes | `core/core-testing` |
 | `Navigator`, `EntryProviderInstaller`, `navigationEntries()` (and the Nav3 runtime export) | `feature/navigation/navigation-public` |
 | `NavigatorReal` / `NavigatorFake` | `navigation-impl` / `navigation-testing` |
 | NavKeys, public entry contracts, shared domain models, repository interfaces | `feature/<name>/<name>-public` |
@@ -398,7 +444,7 @@ When comparing a `NavigatorReal` back stack, use `backStack.toList()`: on Kotlin
 
 ## Current State
 
-The build runs on the Kotlin Toolchain. The feature module structure (public/impl/wiring split), `core-ui` (`ParcelViewTheme`, used by `App`), Koin DI and the navigation feature (`Navigator`, with ViewModels navigating from `UiEvent`s) are in place. All three features (parcels, scanner, settings) have stub ViewModels (MVI structure in place, business logic is a TODO). Temporary: the start destination (`ParcelsList`, until the authentication feature) and the bottom tabs (until a home screen exists).
+The build runs on the Kotlin Toolchain. The feature module structure (public/impl/wiring split), `core-ui` (`ParcelViewTheme`, used by `App`), Koin DI, the navigation feature (`Navigator`, with ViewModels navigating from `UiEvent`s), the core modules (`core-common`, `core-storage`, `core-network`) and the auth feature (email/password sign-in and account creation, self-hosted server selection, session restore/refresh, sign-out and account deletion in Settings) are in place. Parcels and scanner have stub ViewModels (business logic is a TODO). Temporary: the signed-in root (`ParcelsList`, until a home screen exists) and the bottom tabs.
 
 When adding a new feature, always create all three modules from the start, even if the feature is simple:
 

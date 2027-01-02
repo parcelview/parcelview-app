@@ -1,0 +1,25 @@
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/feature-impl.module-template.yaml
+
+dependencies:
+  - //feature/auth/auth-public: exported
+  - //core/core-network: exported
+  - //core/core-storage: exported
+  - $libs.kotlinx.serialization.json
+
+test-dependencies:
+  - //core/core-testing
+  - //feature/navigation/navigation-testing
+  - $libs.kotlinx.coroutines.test
+
+settings:
+  kotlin:
+    serialization: enabled
+
+test-settings:
+  kotlin:
+    optIns: [ kotlinx.coroutines.ExperimentalCoroutinesApi ]

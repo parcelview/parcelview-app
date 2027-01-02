@@ -10,7 +10,11 @@ apply:
   - //build-logic/compose.module-template.yaml
 
 dependencies:
+  - //core/core-network
+  - //core/core-storage
   - //core/core-ui
+  - //feature/auth/auth-public
+  - //feature/auth/auth-wiring
   - //feature/navigation/navigation-public
   - //feature/navigation/navigation-wiring
   - //feature/parcels/parcels-public
@@ -24,3 +28,4 @@ dependencies:
   - $libs.compose.material.icons
   - $libs.koin.compose
   - $libs.koin.core
+

@@ -1,0 +1,24 @@
+# Key-value storage: SecureStore for secrets (tokens) and PreferencesStore for plain settings.
+# Platform backends: Android Keystore + SharedPreferences, iOS Keychain + NSUserDefaults,
+# web in-memory (secrets) + localStorage (preferences). Provides coreStorageModule for Koin.
+product:
+  type: kmp/lib
+  platforms: [ android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+apply:
+  - //build-logic/kmp-lib.module-template.yaml
+
+dependencies:
+  - $libs.koin.core: exported
+  - $libs.kotlinx.coroutines.core
+  - $libs.multiplatform.settings
+
+dependencies@android:
+  - $libs.koin.android
+
+dependencies@wasmJs:
+  - $libs.kotlinx.browser
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+  - $libs.multiplatform.settings.test

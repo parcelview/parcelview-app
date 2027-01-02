@@ -1,0 +1,54 @@
+<resources>
+    <!-- Sign in -->
+    <string name="auth_sign_in_title">Sign in to ParcelView</string>
+    <string name="auth_sign_in_button">Sign in</string>
+    <string name="auth_no_account">Don't have an account?</string>
+    <string name="auth_create_account_link">Create account</string>
+
+    <!-- Create account -->
+    <string name="auth_create_account_title">Create your account</string>
+    <string name="auth_create_account_button">Create account</string>
+    <string name="auth_have_account">Already have an account?</string>
+    <string name="auth_sign_in_link">Sign in</string>
+
+    <!-- Fields -->
+    <string name="auth_email_label">Email</string>
+    <string name="auth_password_label">Password</string>
+    <string name="auth_confirm_password_label">Confirm password</string>
+    <string name="auth_password_show">Show</string>
+    <string name="auth_password_hide">Hide</string>
+    <string name="auth_password_hint">At least %1$d characters</string>
+
+    <!-- Validation -->
+    <string name="auth_error_email_invalid">Enter a valid email address</string>
+    <string name="auth_error_email_too_long">This email address is too long</string>
+    <string name="auth_error_password_too_short">Use at least %1$d characters</string>
+    <string name="auth_error_password_too_long">Use at most %1$d characters</string>
+    <string name="auth_error_passwords_mismatch">Passwords don't match</string>
+
+    <!-- Server errors (by API error code) -->
+    <string name="auth_error_invalid_credentials">Email or password is incorrect</string>
+    <string name="auth_error_email_taken">An account with this email already exists</string>
+    <string name="auth_error_invalid_registration">Check your email and password and try again</string>
+    <string name="auth_error_unreachable">Couldn't reach the server. Check your connection and try again.</string>
+    <string name="auth_error_timeout">The server took too long to respond. Try again.</string>
+    <string name="auth_error_server">The server had a problem. Try again later.</string>
+    <string name="auth_error_unknown">Something went wrong. Try again.</string>
+
+    <!-- Server selection -->
+    <string name="auth_server_label">Server</string>
+    <string name="auth_server_change">Change</string>
+    <string name="auth_server_sheet_title">Choose a server</string>
+    <string name="auth_server_cloud">ParcelView Cloud</string>
+    <string name="auth_server_self_hosted">Self-hosted</string>
+    <string name="auth_server_self_hosted_description">Use a ParcelView server you host yourself</string>
+    <string name="auth_server_url_label">Server URL</string>
+    <string name="auth_server_url_placeholder">https://parcels.example.com</string>
+    <string name="auth_server_confirm">Continue</string>
+    <string name="auth_server_cleartext_warning">This connection isn't encrypted. Only use http:// on a network you trust.</string>
+    <string name="auth_server_error_blank">Enter your server's URL</string>
+    <string name="auth_server_error_invalid">That doesn't look like a valid URL</string>
+    <string name="auth_server_error_insecure">Use https:// (http:// is only allowed on your local network)</string>
+    <string name="auth_server_error_unreachable">Couldn't reach that server</string>
+    <string name="auth_server_error_not_parcelview">No ParcelView server found at that URL</string>
+</resources>
